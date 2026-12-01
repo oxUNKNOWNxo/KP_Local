@@ -59,7 +59,7 @@ jobs:
           path: source
           key: koishipro2-source-${{ env.SOURCE_COMMIT }}-v1
 
-      - name: Fetch exact KoishiPro2 source
+      - name: Fetch exact KoishiPro2 source revision
         shell: bash
         run: |
           set -euo pipefail
@@ -71,10 +71,34 @@ jobs:
             git -C source init -q
             git -C source remote add origin "$SOURCE_REPO"
             git -C source config http.version HTTP/1.1
-            git -C source fetch --quiet --no-tags --depth=1 origin "$SOURCE_COMMIT"
+            git -C source config protocol.version 2
+
+            fetched=0
+            for attempt in 1 2 3 4 5; do
+              echo "Fetch attempt $attempt/5"
+              if git -C source fetch --quiet --no-tags --depth=1 origin "$SOURCE_COMMIT"; then
+                fetched=1
+                break
+              fi
+              if [ "$attempt" -lt 5 ]; then
+                sleep 5
+              fi
+            done
+
+            test "$fetched" -eq 1
             git -C source checkout --quiet --detach FETCH_HEAD
           fi
+
           test "$(git -C source rev-parse HEAD)" = "$SOURCE_COMMIT"
+          echo "Source revision verified: $SOURCE_COMMIT"
+          cat source/ProjectSettings/ProjectVersion.txt
+
+      - name: Save fixed KoishiPro2 source snapshot
+        if: steps.source-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: source
+          key: koishipro2-source-${{ env.SOURCE_COMMIT }}-v1
 
       - name: Apply base iOS modifications
         shell: bash
