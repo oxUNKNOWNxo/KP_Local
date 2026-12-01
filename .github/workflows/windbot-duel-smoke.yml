@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - 'windbot-candidate/**'
     paths:
       - '.github/workflows/windbot-duel-smoke.yml'
       - 'windbot/runtime/**'
@@ -14,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windbot-local-duel-smoke
+  group: windbot-local-duel-smoke-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -277,6 +278,84 @@ jobs:
                   }
               }
 
+              private sealed class SelectionProbe : WindBot.Game.AI.Executor
+              {
+                  public bool EndAllowed;
+                  public int Minimum;
+                  public SelectionProbe(WindBot.Game.GameAI ai) : base(ai, ai.Duel) {}
+                  public override IList<WindBot.Game.ClientCard> OnSelectCard(
+                      IList<WindBot.Game.ClientCard> cards, int min, int max, int hint, bool cancelable)
+                  {
+                      EndAllowed = cancelable;
+                      Minimum = min;
+                      if (cancelable || cards.Count == 0)
+                          return new List<WindBot.Game.ClientCard>();
+                      return new List<WindBot.Game.ClientCard> { cards[0] };
+                  }
+              }
+
+              private static void VerifySelectUnselect(string db)
+              {
+                  byte[] response = null;
+                  var runtime = new WindBotLocalRuntime(Directory.GetCurrentDirectory(), db,
+                      "Blue-Eyes", "AI_BlueEyes", packet => response = packet);
+                  var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                  var behavior = typeof(WindBotLocalRuntime).GetField("_behavior", flags).GetValue(runtime);
+                  var ai = (WindBot.Game.GameAI)behavior.GetType().GetField("_ai", flags).GetValue(behavior);
+                  var probe = new SelectionProbe(ai);
+                  ai.Executor = probe;
+                  // Overlay candidates avoid dependence on a live field; the
+                  // packet format remains the same as LocalDuelRouter forwards.
+                  for (int bits = 0; bits < 8; bits++)
+                  {
+                      bool finishable = (bits & 1) != 0;
+                      bool cancelable = (bits & 2) != 0;
+                      bool alreadySelected = (bits & 4) != 0;
+                      using (var stream = new MemoryStream())
+                      using (var writer = new BinaryWriter(stream))
+                      {
+                          writer.Write((byte)KoishiWindBot.Network.Enums.StocMessage.GameMsg);
+                          writer.Write((byte)26);
+                          writer.Write((byte)0);
+                          writer.Write((byte)(finishable ? 1 : 0));
+                          writer.Write((byte)(cancelable ? 1 : 0));
+                          writer.Write((byte)0);
+                          writer.Write((byte)1);
+                          writer.Write((byte)1);
+                          writer.Write(46986414);
+                          writer.Write((byte)0);
+                          writer.Write((byte)0x80);
+                          writer.Write((byte)0);
+                          writer.Write((byte)0);
+                          writer.Write((byte)(alreadySelected ? 1 : 0));
+                          if (alreadySelected)
+                          {
+                              writer.Write(46986414);
+                              writer.Write((byte)0);
+                              writer.Write((byte)0x80);
+                              writer.Write((byte)0);
+                              writer.Write((byte)0);
+                          }
+                          writer.Flush();
+                          response = null;
+                          runtime.FeedServerPacket(stream.ToArray());
+                      }
+                      bool expectEnd = finishable || (alreadySelected && cancelable);
+                      if (probe.EndAllowed != expectEnd || probe.Minimum != (finishable ? 0 : 1))
+                          throw new Exception("SelectUnselect AI end permission mismatch: " + bits);
+                      if (response == null || response[0] != (byte)KoishiWindBot.Network.Enums.CtosMessage.Response)
+                          throw new Exception("SelectUnselect missing response: " + bits);
+                      if (expectEnd)
+                      {
+                          if (response.Length != 5 || BitConverter.ToInt32(response, 1) != -1)
+                              throw new Exception("SelectUnselect expected -1: " + bits);
+                      }
+                      else if (response.Length != 3 || response[1] != 1 || response[2] != 0)
+                          throw new Exception("SelectUnselect expected candidate 0: " + bits);
+                  }
+                  Console.WriteLine("SMOKE: SelectUnselect eight permission combinations verified.");
+              }
+
               public static int Main()
               {
                   try
@@ -326,6 +405,10 @@ jobs:
                       if (WindBot.Game.AI.DecksManager.GetDeckFile("RadiantTyphoon") != "AI_RadiantTyphoon")
                           throw new Exception("RadiantTyphoon deck-file mapping is incorrect.");
                       Console.WriteLine("SMOKE: multi-deck registry verified; count=" + registeredDecks.Length);
+                      if (WindBot.Game.AI.DecksManager.GetDeckFile("Ashtra") != "AI_Ashtra" ||
+                          WindBot.Game.AI.DecksManager.GetDeckFile("SirokamiDarkMagician") != "AI_SirokamiDarkMagician")
+                          throw new Exception("New WindBot deck mapping is missing.");
+                      VerifySelectUnselect(Path.Combine(Directory.GetCurrentDirectory(), "cards.cdb"));
 
                       LocalDuelNative.CardProvider hostCardProvider = code =>
                       {
@@ -542,6 +625,7 @@ jobs:
           grep -q 'SMOKE: WindBot pregame choices verified;' "$ROOT/smoke.log"
           grep -q 'SMOKE: player main-deck shuffle toggle verified.' "$ROOT/smoke.log"
           grep -q 'SMOKE: multi-deck registry verified;' "$ROOT/smoke.log"
+          grep -q 'SMOKE: SelectUnselect eight permission combinations verified.' "$ROOT/smoke.log"
           grep -q 'SMOKE: host card-data fallback and expansion script fallback verified.' "$ROOT/smoke.log"
           grep -q 'SMOKE: official Ra expansion setcode overrides local WindBot base.' "$ROOT/smoke.log"
           grep -q 'using expansion card script: expansions/script/c19999998.lua' "$ROOT/smoke.log"

@@ -542,3 +542,13 @@ WindBot / ygopro / core / scriptもcommit pin方式へ移行することを検�
 - 実機でiPhone X表示正常
 - `PROJECT_STATE.md` 更新済み
 
+
+
+## WindBot更新候補（2026-12-01）
+
+- 比較基準: 1b8f89537afe930ce96d2fc8d57b0e91b1f96457
+- 候補: 513e32d95900eb8117c76d340375552fa88a89d9
+- KoishiPro2本体のSOURCE_COMMITは変更しない（上流接続未確認）。
+- WindBot取得を固定SHAに変更。候補ブランチでC#、local duel smoke、iOS runtime、統合検証を実行する。
+- Ashtra、SirokamiDarkMagicianのデッキ対応およびSelectUnselectの8通りのフラグ組合せを検証する。
+- 実機正常基準は未更新。検証成功前にmainへ反映しない。

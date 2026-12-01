@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - 'windbot-candidate/**'
     paths:
       - 'windbot/**'
       - '.github/workflows/windbot-csharp-validate.yml'
@@ -13,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windbot-multideck-csharp-validation
+  group: windbot-multideck-csharp-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

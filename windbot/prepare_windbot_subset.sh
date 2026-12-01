@@ -15,9 +15,12 @@ mkdir -p "$WORK/src"
 git -C "$WORK/src" init -q
 git -C "$WORK/src" remote add origin "$REPO"
 git -C "$WORK/src" config http.version HTTP/1.1
-git -C "$WORK/src" fetch --quiet --no-tags --depth=1 origin master
+# Pin the reviewed WindBot revision; every CI/build must use the same source.
+WINDBOT_COMMIT="513e32d95900eb8117c76d340375552fa88a89d9"
+git -C "$WORK/src" fetch --quiet --no-tags --depth=1 origin "$WINDBOT_COMMIT"
 git -C "$WORK/src" checkout --quiet --detach FETCH_HEAD
 SHA="$(git -C "$WORK/src" rev-parse HEAD)"
+test "$SHA" = "$WINDBOT_COMMIT"
 
 rm -rf "$OUT/src" "$OUT/data"
 mkdir -p "$OUT/src" "$OUT/data/Decks" "$OUT/data/Dialogs"

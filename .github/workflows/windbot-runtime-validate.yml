@@ -5,15 +5,17 @@ on:
   push:
     branches:
       - main
+      - 'windbot-candidate/**'
     paths:
       - 'windbot/build_koishi_core_ios.sh'
+      - 'windbot/prepare_windbot_subset.sh'
       - '.github/workflows/windbot-runtime-validate.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: windbot-ios-runtime-validation
+  group: windbot-ios-runtime-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
